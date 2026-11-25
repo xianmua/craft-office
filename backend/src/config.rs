@@ -121,6 +121,17 @@ impl AppConfig {
         let mut cfg: AppConfig = toml::from_str(&raw).map_err(|e| format!("配置解析失败：{e}"))?;
         cfg.plugins.dev_dir = expand_tilde(&cfg.plugins.dev_dir);
         cfg.plugins.data_dir = expand_tilde(&cfg.plugins.data_dir);
+        // 环境变量追加白名单：ARTCRAFT_ALLOW_HOSTS="a.com b.org"（逗号/空格/分号分隔，
+        // 每项为一个主机名，paths 默认 /*）；与 config.toml 的 doc.allow_hosts 合并，
+        // 供部署态不改配置文件放行新域名
+        if let Ok(extra) = std::env::var("ARTCRAFT_ALLOW_HOSTS") {
+            for host in extra.split([',', ';', ' ']).map(str::trim).filter(|s| !s.is_empty()) {
+                cfg.doc.allow_hosts.push(AllowHost {
+                    host: host.to_string(),
+                    paths: default_paths(),
+                });
+            }
+        }
         if cfg.doc.allow_hosts.is_empty() {
             return Err("doc.allow_hosts 为空：代理会被拒绝所有域名，请至少配置一个白名单域名".to_string());
         }

@@ -10,6 +10,7 @@ import { computed, ref } from 'vue'
 import type { ChatMessage } from '@/api/ai'
 import { chatStream, type AiEngine } from '@/api/ai'
 import { apiUrl, kernelUrl } from '@/api/base'
+import { AI_UI_ENABLED } from '@/artcraft/edition'
 import { colName } from '@/artcraft/ooxml'
 
 /** 内核页面命令 API 桥：见 KernelFrame.call */
@@ -50,16 +51,18 @@ export function kernelDesc(kernel: ShellKernel): KernelDesc | undefined {
   return kernelDescs.value.get(kernel)
 }
 
-/** 模块加载即拉注册表（失败则无内核可用，重试由页面刷新兜底） */
-void fetch(`${apiUrl('plugins/file')}?id=ai-assistant&file=${encodeURIComponent('kernels.json')}`)
-  .then((r) => {
-    if (!r.ok) throw new Error(`kernels.json HTTP ${r.status}`)
-    return r.json()
-  })
-  .then((list: KernelDesc[]) => {
-    kernelDescs.value = new Map(list.map((d) => [d.id, d]))
-  })
-  .catch((e) => console.error('[shellAssistant] 内核注册表加载失败', e))
+/** 模块加载即拉注册表（失败则无内核可用，重试由页面刷新兜底）；非 full 分版无 ai-assistant 插件，不发无效请求 */
+if (AI_UI_ENABLED) {
+  void fetch(`${apiUrl('plugins/file')}?id=ai-assistant&file=${encodeURIComponent('kernels.json')}`)
+    .then((r) => {
+      if (!r.ok) throw new Error(`kernels.json HTTP ${r.status}`)
+      return r.json()
+    })
+    .then((list: KernelDesc[]) => {
+      kernelDescs.value = new Map(list.map((d) => [d.id, d]))
+    })
+    .catch((e) => console.error('[shellAssistant] 内核注册表加载失败', e))
+}
 
 interface CmdEntry {
   id: string
@@ -526,19 +529,28 @@ async function cjkFontBase64(file: string): Promise<string> {
   return b64
 }
 
+/** 内核 CJK 字体需求（从 kernels.json 固化的静态表，与 ai-assistant 插件解耦：
+ * 纯净/DSH 插件版不打该插件、注册表为空，中文字体安装仍按此表生效；full 版注册表值优先） */
+const KERNEL_CJK: Record<string, { cjkFont: boolean; cjkFontKeep?: boolean }> = {
+  wordcraft: { cjkFont: true, cjkFontKeep: true },
+  gridcraft: { cjkFont: false },
+  deckcraft: { cjkFont: true },
+  pdfcraft: { cjkFont: false },
+}
+
 /** 内核就绪后安装中文字体（wasm 进程每次刷新重建；声明 cjkFont 的内核才装；失败静默不影响主流程）。
  * 返回时机：优先装完清单前两个字体（InterCJK 主题兜底）即返回让文档尽快打开，其余后台补装；
  * 内核带 cjkFontKeep（自身把字体持久化在 IndexedDB，跨刷新自动恢复）时装过一次即跳过。 */
 export async function ensureCjkFont(kernel: ShellKernel, bridge: KernelBridge | null): Promise<void> {
-  const desc = kernelDesc(kernel)
-  if (!bridge || !desc?.cjkFont) return
+  const meta = kernelDesc(kernel) ?? KERNEL_CJK[kernel]
+  if (!bridge || !meta?.cjkFont) return
   const mark = `cjk-fonts-ok:${kernel}`
-  if (desc.cjkFontKeep && localStorage.getItem(mark)) return
+  if (meta.cjkFontKeep && localStorage.getItem(mark)) return
   const first = CJK_FONT_FILES.slice(0, 2)
   const rest = CJK_FONT_FILES.slice(2)
   // 优先装主题兜底字体，装完即返回（调用方随后 openDoc）
   if (!(await installFonts(bridge, first))) return
-  if (desc.cjkFontKeep) localStorage.setItem(mark, '1')
+  if (meta.cjkFontKeep) localStorage.setItem(mark, '1')
   // 其余字体后台补装，装完缩放往返强制重排（deckcraft 已布局文本不随新字体重排）
   void (async () => {
     if (!(await installFonts(bridge, rest))) return

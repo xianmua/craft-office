@@ -15,6 +15,8 @@ export interface RelayEvent {
   bytes?: ArrayBuffer
   dirty?: boolean
   error?: string
+  /** 打开文档时的 url（?url= 参数），多文档/多 Tab 场景供父页面区分来源 */
+  src?: string
 }
 
 export interface HostRelay {

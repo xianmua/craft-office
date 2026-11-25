@@ -33,7 +33,7 @@
       </button>
     </div>
 
-    <div class="flex-1 min-h-0 overflow-y-auto">
+    <div ref="bodyRef" class="flex-1 min-h-0 overflow-y-auto">
       <slot />
     </div>
     <slot name="footer" />
@@ -55,6 +55,10 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ (e: 'minimize'): void; (e: 'close'): void }>()
+
+/** 内容滚动容器：槽内容自身高度可增长（非滚动体），外部自动滚底须经此元素 */
+const bodyRef = ref<HTMLElement>()
+defineExpose({ bodyEl: bodyRef })
 
 const w = ref(props.width)
 

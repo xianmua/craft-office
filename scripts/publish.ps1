@@ -1,10 +1,13 @@
 # Publish: gather a deployable bundle (backend exe + static + plugins + samples
 # + config templates) into a zip. Keep this file pure ASCII (PS 5.1 parses
 # BOM-less files as ANSI/GBK).
-# Usage: powershell -File scripts\publish.ps1 [-OutDir dist] [-SkipBuild]
+# Usage: powershell -File scripts\publish.ps1 [-OutDir dist] [-SkipBuild] [-Edition full|pure|dsh]
+# Editions: full = dock + AI assistant + plugins (default); pure = plain office,
+# no assets at all; dsh = pure + skills/commands (no plugins; deployed into DSH).
 param(
   [string]$OutDir = "$PSScriptRoot\..\dist",
-  [switch]$SkipBuild
+  [switch]$SkipBuild,
+  [ValidateSet('full','pure','dsh')][string]$Edition = 'full'
 )
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..").Path
@@ -19,6 +22,19 @@ if (-not $SkipBuild) {
 $exe = "$root\backend\target\release\artcraft-office.exe"
 if (-not (Test-Path $exe)) { throw "artcraft-office.exe not found (run without -SkipBuild)" }
 
+# 1b) frontend build with the edition flag (static must match the edition;
+# emptyOutDir=false keeps kernel wasm dirs already deployed under static)
+if (-not $SkipBuild) {
+  # 清掉上一代 hash 产物（index.html 只引用最新一组，残留会积压包体且干扰 diff 验证）
+  Remove-Item "$root\backend\static\assets\*" -Recurse -Force -ErrorAction SilentlyContinue
+  $env:VITE_EDITION = $Edition
+  Push-Location "$root\frontend"
+  npm run build
+  if ($LASTEXITCODE -ne 0) { Pop-Location; throw "frontend build failed" }
+  Pop-Location
+  Remove-Item Env:VITE_EDITION -ErrorAction SilentlyContinue
+}
+
 # 2) frontend + kernel artifacts must already be deployed
 if (-not (Test-Path "$root\backend\static\index.html")) {
   throw "backend\static\index.html missing; first run: cd frontend && npm run build (+ kernel deploy scripts)"
@@ -31,7 +47,18 @@ New-Item -ItemType Directory "$stage\artcraft-office" | Out-Null
 Copy-Item $exe "$stage\artcraft-office\"
 robocopy "$root\backend\static" "$stage\artcraft-office\static" /E /XF .trunk-lock /NFL /NDL /NJH /NJS | Out-Null
 if ($LASTEXITCODE -gt 7) { throw "robocopy static failed $LASTEXITCODE" }
-Copy-Item "$root\assets" "$stage\artcraft-office\assets" -Recurse
+# assets per edition: full = everything; dsh = skills/commands only (plugin
+# dirs excluded, this bundle is deployed into DSH as the engine itself);
+# pure = no assets at all (plain office)
+if ($Edition -eq 'full') {
+  Copy-Item "$root\assets" "$stage\artcraft-office\assets" -Recurse
+} elseif ($Edition -eq 'dsh') {
+  New-Item -ItemType Directory "$stage\artcraft-office\assets" | Out-Null
+  robocopy "$root\assets" "$stage\artcraft-office\assets" /E /XD ai-assistant dsh-ai /NFL /NDL /NJH /NJS | Out-Null
+  if ($LASTEXITCODE -gt 7) { throw "robocopy assets failed $LASTEXITCODE" }
+} else {
+  Write-Output "SKIPPED: assets (pure edition ships no plugins/skills/commands)"
+}
 # legacy converter: bundle the Node sidecar (fast path) and vendor/libreoffice
 # (fallback) when present; the exe auto-detects both at runtime
 if (Test-Path "$root\vendor\convert-svc") {
@@ -53,11 +80,15 @@ Copy-Item "$root\backend\.env.example" "$stage\artcraft-office\.env.example"
 # config template: the bundle runs the exe at the root, so dev_dir ../assets/plugins -> ./assets/plugins
 $cfg = Get-Content "$root\backend\config.toml.example" -Raw -Encoding UTF8
 $cfg = $cfg -replace 'dev_dir = "\.\./assets/plugins"', 'dev_dir = "./assets/plugins"'
+# per-edition default port so multiple bundles coexist on one server: pure 7777 / full 7778 / dsh 7779
+# replace every port mention in the example (bind / public_base_url / comment) to keep one consistent story
+$port = @{ pure = '7777'; full = '7778'; dsh = '7779' }[$Edition]
+$cfg = $cfg -replace '7778', $port
 [IO.File]::WriteAllText("$stage\artcraft-office\config.toml.example", $cfg, (New-Object System.Text.UTF8Encoding($false)))
 
 # 4) zip
 New-Item -ItemType Directory $OutDir -Force | Out-Null
-$zip = Join-Path $OutDir ("artcraft-office-{0}.zip" -f (Get-Date -Format "yyyyMMdd-HHmm"))
+$zip = Join-Path $OutDir ("artcraft-office-{0}-{1}.zip" -f $Edition, (Get-Date -Format "yyyyMMdd-HHmm"))
 Compress-Archive -Path "$stage\artcraft-office" -DestinationPath $zip -Force
 Remove-Item $stage -Recurse -Force
 Write-Output ("PUBLISHED: {0} ({1} MB)" -f $zip, [Math]::Round((Get-Item $zip).Length / 1MB, 1))

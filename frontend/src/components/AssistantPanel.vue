@@ -1,6 +1,7 @@
 <template>
   <!-- AI 助手面板：通用 SidePanel 容器 + 对话内容；消息状态在组件内，面板隐藏不丢 -->
   <SidePanel
+    ref="panelRef"
     :visible="visible"
     title="AI 助手"
     :busy="busy"
@@ -58,7 +59,7 @@
     </div>
 
     <!-- 对话视图 -->
-    <div v-show="view === 'chat'" ref="listRef" class="flex flex-col gap-3 p-4">
+    <div v-show="view === 'chat'" class="flex flex-col gap-3 p-4">
       <p v-if="messages.length === 0" class="text-sm text-muted m-0 leading-6">
         {{ hints }}
       </p>
@@ -290,7 +291,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
-const listRef = ref<HTMLElement>()
+const panelRef = ref<InstanceType<typeof SidePanel>>()
 const inputRef = ref<HTMLTextAreaElement>()
 let ctrl: AbortController | null = null
 
@@ -311,9 +312,11 @@ watch(
   },
 )
 
+/** 滚动容器是 SidePanel 的内容包裹层（listRef 本体高度随内容增长、非滚动体，直接滚它无效） */
 async function scrollBottom() {
   await nextTick()
-  listRef.value?.scrollTo({ top: listRef.value.scrollHeight })
+  const el = panelRef.value?.bodyEl
+  el?.scrollTo({ top: el.scrollHeight })
 }
 
 /** 关闭即取消：中止进行中的请求与命令序列 */

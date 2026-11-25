@@ -7,11 +7,41 @@ mod guard;
 mod routes;
 
 use actix_files as fs;
-use actix_web::{middleware, web, App, HttpServer};
+use actix_web::{
+    body::MessageBody,
+    dev::{ServiceRequest, ServiceResponse},
+    http::header::{CACHE_CONTROL, HeaderValue},
+    middleware::{self, Next},
+    web, App, Error, HttpServer,
+};
 use std::sync::Arc;
 
 use crate::config::AppConfig;
 use crate::guard::UrlGuard;
+
+/// 三级缓存策略（API 响应不加缓存头）：hash 命名的前端资源可永久缓存；
+/// 字体/样例中等缓存；其余（html 入口与内核产物，无 hash 命名）一律回源校验
+async fn cache_control_mw(
+    req: ServiceRequest,
+    next: Next<impl MessageBody>,
+) -> Result<ServiceResponse<impl MessageBody>, Error> {
+    let path = req.path();
+    let cc = if path.starts_with("/assets/") {
+        Some("public, max-age=31536000, immutable")
+    } else if path.starts_with("/fonts/") || path.starts_with("/samples/") {
+        Some("public, max-age=604800")
+    } else if !path.starts_with("/api/") {
+        Some("no-cache")
+    } else {
+        None
+    };
+    let mut res = next.call(req).await?;
+    if let Some(cc) = cc {
+        res.headers_mut()
+            .insert(CACHE_CONTROL, HeaderValue::from_static(cc));
+    }
+    Ok(res)
+}
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
@@ -51,6 +81,7 @@ async fn main() -> std::io::Result<()> {
             .app_data(web::PayloadConfig::new(cfg_data.doc.max_bytes as usize))
             .wrap(middleware::Logger::default())
             .wrap(middleware::Compress::default())
+            .wrap(middleware::from_fn(cache_control_mw))
             // 前端产物静态资源（哈希文件名，可长缓存）
             .service(
                 fs::Files::new("/assets", assets_dir)
