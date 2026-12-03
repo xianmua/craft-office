@@ -69,9 +69,7 @@ cargo build --release
 | `scripts\publish.ps1` | 打部署包（exe + static + plugins + samples + 配置模板 → dist\*.zip） |
 | `scripts\deepseek-mcp.mjs` | DeepSeek ↔ WordCraft MCP 桥（无头文档代理，见下文） |
 | `scripts\build-web-manual.ps1` | wordcraft wasm 装配部署（trunk 卡死的手动管线） |
-| `scripts\build-deckcraft-web.ps1` | deckcraft wasm 装配部署（同上） |
-| `scripts\build-gridcraft-web.ps1` | gridcraft wasm 装配部署（同上） |
-| `scripts\build-pdfcraft-web.ps1` | pdfcraft wasm 装配部署（主应用 + OCR worker，worker 三件内容哈希改名并注入 meta） |
+| `scripts\build-kernel-web.ps1` | deckcraft / gridcraft / pdfcraft wasm 装配部署（`-Kernel <名称>`；pdfcraft 含 OCR worker，worker 三件内容哈希改名并注入 meta） |
 | `scripts\inject-kernel-page.mjs` | 内核页部署期注入（幂等）：直达链接 `/<kernel>/?url=` 重定向到 /office、gridcraft 默认中文（原 0006 补丁） |
 
 ## 内核源码还原与 wasm 构建
@@ -88,7 +86,7 @@ cargo build --release
    cargo build --release -p wordcraft-web --target wasm32-unknown-unknown   # 在 .kernel-src\wordcraft-main 下
    # pdfcraft 需要两个 wasm（主应用 + OCR worker），均在 .kernel-src\pdfcraft-main 下：
    cargo build --release -p pdfcraft-web -p pdfcraft-ocr-worker --target wasm32-unknown-unknown
-   powershell -File scripts\build-web-manual.ps1        # gridcraft 用 build-gridcraft-web.ps1，deckcraft 用 build-deckcraft-web.ps1，pdfcraft 用 build-pdfcraft-web.ps1
+   powershell -File scripts\build-web-manual.ps1        # gridcraft/deckcraft/pdfcraft 用 scripts\build-kernel-web.ps1 -Kernel <名称>
    node scripts\inject-kernel-page.mjs                  # 任意内核 (重)部署后必跑，补直达链接重定向与 gridcraft 中文默认
    ```
 

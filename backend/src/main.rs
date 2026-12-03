@@ -74,7 +74,7 @@ async fn main() -> std::io::Result<()> {
 
     HttpServer::new(move || {
         let assets_dir = std::path::Path::new(&static_dir).join("assets");
-        App::new()
+        let mut app = App::new()
             .app_data(cfg_data.clone())
             .app_data(guard_data.clone())
             // 保存上报 body 上限放宽到文档大小上限（默认 2MB 会拦住大文档）
@@ -93,36 +93,18 @@ async fn main() -> std::io::Result<()> {
                 fs::Files::new("/fonts", std::path::Path::new(&static_dir).join("fonts"))
                     .prefer_utf8(true)
                     .use_etag(true),
-            )
-            // 内核静态资源（wordcraft/gridcraft/deckcraft trunk 产物；统一入口是 /office?url=）
-            .service(
-                fs::Files::new("/gridcraft", std::path::Path::new(&static_dir).join("gridcraft"))
+            );
+        // 内核静态资源（wordcraft/gridcraft/deckcraft/pdfcraft trunk 产物；统一入口是 /office?url=）
+        for kernel in ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"] {
+            app = app.service(
+                fs::Files::new(format!("/{kernel}").as_str(), std::path::Path::new(&static_dir).join(kernel))
                     .index_file("index.html")
                     .prefer_utf8(true)
                     .use_etag(true)
                     .redirect_to_slash_directory(),
-            )
-            .service(
-                fs::Files::new("/deckcraft", std::path::Path::new(&static_dir).join("deckcraft"))
-                    .index_file("index.html")
-                    .prefer_utf8(true)
-                    .use_etag(true)
-                    .redirect_to_slash_directory(),
-            )
-            .service(
-                fs::Files::new("/wordcraft", std::path::Path::new(&static_dir).join("wordcraft"))
-                    .index_file("index.html")
-                    .prefer_utf8(true)
-                    .use_etag(true)
-                    .redirect_to_slash_directory(),
-            )
-            .service(
-                fs::Files::new("/pdfcraft", std::path::Path::new(&static_dir).join("pdfcraft"))
-                    .index_file("index.html")
-                    .prefer_utf8(true)
-                    .use_etag(true)
-                    .redirect_to_slash_directory(),
-            )
+            );
+        }
+        app
             .service(routes::doc::doc_meta)
             .service(routes::doc::doc_proxy)
             .service(routes::save_store::push_latest)

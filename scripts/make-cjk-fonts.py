@@ -29,6 +29,11 @@ JOBS = [
     # Inter 是 deckcraft 主题默认字体（无中文字形且缺字不回退，画布中文显示方块），从黑体成品改名覆盖
     ("HeiTi-Regular.otf", "Inter", "InterCJK", "InterCJK-Regular.otf"),
     ("HeiTi-Bold.otf", "Inter", "InterCJK", "InterCJK-Bold.otf"),
+    # OLE 图标 EMF 快照常声明英文字体名（如 Microsoft YaHei UI），内核精确匹配不到中文名会画成方块
+    ("HeiTi-Regular.otf", "Microsoft YaHei UI", "YaHeiUI", "YaHeiUI-Regular.otf"),
+    ("HeiTi-Bold.otf", "Microsoft YaHei UI", "YaHeiUI", "YaHeiUI-Bold.otf"),
+    ("HeiTi-Regular.otf", "Microsoft YaHei", "YaHei", "YaHei-Regular.otf"),
+    ("HeiTi-Bold.otf", "Microsoft YaHei", "YaHei", "YaHei-Bold.otf"),
 ]
 
 RENAMED_IDS = {1, 2, 4, 6, 16, 17}  # family/subfamily/full/PS/typographic family/subfamily

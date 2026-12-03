@@ -11,7 +11,7 @@ import type { ChatMessage } from '@/api/ai'
 import { chatStream, type AiEngine } from '@/api/ai'
 import { apiUrl, kernelUrl } from '@/api/base'
 import { AI_UI_ENABLED } from '@/artcraft/edition'
-import { colName } from '@/artcraft/ooxml'
+import { colIndex, colName } from '@/artcraft/ooxml'
 
 /** 内核页面命令 API 桥：见 KernelFrame.call */
 export type KernelBridge = (method: string, ...args: unknown[]) => Promise<unknown>
@@ -161,16 +161,10 @@ async function commandRef(kernel: ShellKernel, text: string): Promise<string> {
 
 // ---- 文档上下文：按内核取概览 + 当前内容 ----
 
-function a1ToCol(s: string): number {
-  let n = 0
-  for (const ch of s) n = n * 26 + (ch.charCodeAt(0) - 64)
-  return n
-}
-
 /** sheet.read 的 values 二维数组压成「A1=值」逐行文本，超出上限截断。 */
 function valuesToText(values: unknown[][], range: string): string {
   const m = range.match(/([A-Z]+)(\d+)/)
-  const col0 = m ? a1ToCol(m[1]) : 1
+  const col0 = m ? colIndex(m[1]) + 1 : 1
   const row0 = m ? parseInt(m[2], 10) : 1
   const lines: string[] = []
   let cells = 0
@@ -509,6 +503,10 @@ const CJK_FONT_FILES = [
   'DengXian-Bold.otf',
   'WeiRuanYaHei-Regular.otf',
   'WeiRuanYaHei-Bold.otf',
+  'YaHeiUI-Regular.otf',
+  'YaHeiUI-Bold.otf',
+  'YaHei-Regular.otf',
+  'YaHei-Bold.otf',
 ]
 
 /** CJK 字体 base64（按文件名缓存） */

@@ -39,6 +39,9 @@ backend/data/
 backend/config.toml
 .verify-shots/
 
+# Python 缓存
+__pycache__/
+
 # 日志与临时文件
 *.log
 .DS_Store
