@@ -28,16 +28,27 @@ if (-not $SkipBuild) {
   # 清掉上一代 hash 产物（index.html 只引用最新一组，残留会积压包体且干扰 diff 验证）
   Remove-Item "$root\backend\static\assets\*" -Recurse -Force -ErrorAction SilentlyContinue
   $env:VITE_EDITION = $Edition
+  # 相对 base 构建：index.html/JS 全部走 ./ 相对路径，7778 直连、/office/、/web/office/
+  # 三种入口通吃，无需构建后改写压缩 JS（调用方可显式设置 ARTCRAFT_BASE 覆盖）
+  if (-not $env:ARTCRAFT_BASE) { $env:ARTCRAFT_BASE = './' }
   Push-Location "$root\frontend"
   npm run build
   if ($LASTEXITCODE -ne 0) { Pop-Location; throw "frontend build failed" }
   Pop-Location
   Remove-Item Env:VITE_EDITION -ErrorAction SilentlyContinue
+  Remove-Item Env:ARTCRAFT_BASE -ErrorAction SilentlyContinue
 }
 
 # 2) frontend + kernel artifacts must already be deployed
 if (-not (Test-Path "$root\backend\static\index.html")) {
   throw "backend\static\index.html missing; first run: cd frontend && npm run build (+ kernel deploy scripts)"
+}
+# 4 kernel static dirs: a missing one makes that doc type fail at runtime
+# (requests fall back to the 464B SPA page); fail the publish instead
+$missing = @('wordcraft','gridcraft','deckcraft','pdfcraft') |
+  Where-Object { -not (Test-Path "$root\backend\static\$_\index.html") }
+if ($missing) {
+  throw ("kernel static dirs missing under backend\static: {0}; run scripts/build-kernel-web.ps1 + pack-kernel-static.ps1 first" -f ($missing -join ', '))
 }
 
 # 3) stage the bundle (runtime paths are cwd-relative: ./static ./samples ./assets)

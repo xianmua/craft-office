@@ -8,6 +8,16 @@
   </head>
   <body>
     <div id="app"></div>
+    <script>
+      // 子路径部署（相对 base 构建）容错：/office、/web/office 这类不带尾斜杠的入口
+      // 会让 ./assets、./api 相对路径解析到上一级，统一跳到带尾斜杠形式再加载
+      (function () {
+        var p = location.pathname;
+        if (p !== '/' && !/\/$/.test(p) && p.split('/').pop().indexOf('.') < 0) {
+          location.replace(p + '/' + location.search + location.hash);
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
